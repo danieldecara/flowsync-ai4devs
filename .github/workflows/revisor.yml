@@ -67,8 +67,11 @@ jobs:
 
             Antes de mirar nada del cambio:
 
-            1. Lee `.claude/agents/adversarial-reviewer.md`. Es tu calibración y manda
-               sobre estas instrucciones si se contradicen.
+            1. Lee `REVIEW.md` de la raíz y `.claude/agents/adversarial-reviewer.md`. Son
+               tu calibración y mandan sobre estas instrucciones si se contradicen:
+               `REVIEW.md` fija qué cuenta como hallazgo grave en este proyecto, cuántas
+               sugerencias menores caben, dónde no debes reportar y la obligación de
+               citar `archivo:línea`.
             2. Lee `CLAUDE.md`, que fija las convenciones y las reglas de proceso del
                repositorio.
 
