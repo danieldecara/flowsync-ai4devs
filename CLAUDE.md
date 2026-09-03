@@ -24,7 +24,16 @@ npm test                                        # node ace test
 npm run lint                                    # eslint
 npm run format                                  # prettier --write
 npm run typecheck                               # tsc --noEmit
+npm run openapi:generate                        # escribe docs/api/openapi.json
+npm run openapi:check                           # falla si ese fichero se quedó atrás
 ```
+
+`openapi:generate` y `openapi:check` son comandos de ace (`commands/openapi_generate.ts` y
+`commands/openapi_check.ts`) expuestos también como scripts. El documento se construye desde el
+router y los decoradores de los controladores, igual que el que se sirve en `/api.json`, y se
+serializa en un único sitio (`app/openapi/document.ts`) para que generar y comprobar produzcan los
+mismos bytes. `openapi:check` regenera en `backend/tmp/openapi/openapi.json`, compara y sale con
+código ≠ 0 diciendo qué nodo difiere: **no** reescribe el fichero versionado.
 
 Tests (Japa). Dos suites declaradas en `adonisrc.ts`: `unit` (`tests/unit/**/*.spec.ts`, timeout 2s) y `functional` (`tests/functional/**/*.spec.ts`, timeout 30s). Hoy solo hay tests **functional de `auth`** (`tests/functional/auth/`): registro, login, sesión e iniciales. **`tests/unit/` no existe**, y la capability `tasks` no tiene ni un test.
 
@@ -129,6 +138,6 @@ La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defec
 ## Reglas de proceso
 - La rama es por unidad de trabajo, no por petición. Antes de tocar código, mira en qué rama estás: si ya es una rama de trabajo —cualquiera que no sea `main` ni una `sN/*`—, sigue en ella en vez de crear otra. Solo desde `main` o desde una `sN/*` se crea una nueva (`git checkout -b feat/<slug>`). Nunca commitear directo en `main` ni en una `sN/*`.
 - El commit sí es por petición: al cerrar cada una, usar la skill `/commit`.
-- Un cambio que toque rutas, controladores, validadores o transformers de una capability se cierra en el mismo commit con el documento OpenAPI y el README de esa capability al día. El documento se construye en cada petición y no hay fichero que generar, así que lo que se commitea es el diff regenerado de `.adonisjs/`; el README es `docs/capabilities/<nombre>/README.md`.
+- Un cambio que toque rutas, controladores, validadores o transformers de una capability se cierra en el mismo commit con el documento OpenAPI y el README de esa capability al día. El documento es un fichero versionado, `docs/api/openapi.json`: se regenera con `npm run openapi:generate` desde `backend/` y su diff se commitea junto al del código, igual que el de `.adonisjs/`; `npm run openapi:check` es lo que avisa si se ha quedado atrás. El README es `docs/capabilities/<nombre>/README.md`.
 - `gh pr create` (con una descripción completa de los cambios en el cuerpo del PR) y el pase del subagente `adversarial-reviewer` sobre ese PR van **una sola vez, al terminar la unidad de trabajo**, no al cerrar cada petición. El review adversarial es lo último, antes de dar la unidad por terminada.
 - Cuando abras el PR, no repitas ese resumen en el chat: la sesión se va a perder, el PR no. Responde solo con la URL del PR.

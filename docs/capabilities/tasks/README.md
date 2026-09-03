@@ -56,12 +56,18 @@ El `assignee` sale siempre por
 [`TaskAssigneeTransformer`](../../../backend/app/transformers/task_assignee_transformer.ts), que lo
 recorta a `id`, `fullName` e `initials` — nunca el email.
 
-### El contrato, servido
+### El contrato, servido y versionado
 
 Las cinco operaciones están anotadas con los decoradores de `@foadonis/openapi` sobre los propios
 controladores, así que el documento servido en **`/api.json`** (y la interfaz en `/api`) lleva el
 parámetro `status` con sus tres valores, el `today` obligatorio, los cuerpos de las escrituras y los
 códigos `200`/`201`/`401`/`404`/`422` de cada operación, cada uno con la forma de lo que devuelve.
+
+Ese mismo documento está versionado en [`docs/api/openapi.json`](../../api/openapi.json), así que se
+lee y se revisa en un diff sin arrancar nada. No se edita a mano: lo escribe `npm run
+openapi:generate` desde `backend/`, y `npm run openapi:check` comprueba que sigue coincidiendo con lo
+que el código genera —regenera el documento en `backend/tmp/`, lo compara y termina en rojo diciendo
+qué nodo difiere—.
 
 Las formas que se repiten viven en
 [`backend/app/openapi/schemas.ts`](../../../backend/app/openapi/schemas.ts) y se publican en
@@ -70,8 +76,8 @@ Las formas que se repiten viven en
 transformers: así el documento **no puede** enseñar el vencimiento en la lista.
 
 Ese fichero es documentación, no validación: describe lo que los controladores ya hacen. Si cambia un
-transformer o un validador, se actualiza en el mismo commit. El documento se construye en cada
-petición y no hay fichero que generar; lo que se commitea es el diff de `.adonisjs/`.
+transformer o un validador, se actualiza en el mismo commit, y con él se commitea el
+`docs/api/openapi.json` regenerado y el diff de `.adonisjs/`.
 
 ## Reglas de negocio: dónde vive cada una
 
@@ -194,6 +200,9 @@ La lista está en `/tasks`, una tarea en `/tasks/:id`, y el filtro viaja en la U
 ### Antes de dar algo por terminado
 
 ```bash
-cd backend  && npm run lint && npm run typecheck && node ace test
+cd backend  && npm run lint && npm run typecheck && npm run openapi:check && node ace test
 cd frontend && npm run lint && npm run build     # el typecheck del front vive en build
 ```
+
+Si `openapi:check` sale en rojo, el contrato versionado se ha quedado atrás: `npm run
+openapi:generate` y el diff al mismo commit.
