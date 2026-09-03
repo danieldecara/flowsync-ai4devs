@@ -33,7 +33,9 @@ npm run openapi:check                           # falla si ese fichero se quedó
 router y los decoradores de los controladores, igual que el que se sirve en `/api.json`, y se
 serializa en un único sitio (`app/openapi/document.ts`) para que generar y comprobar produzcan los
 mismos bytes. `openapi:check` regenera en `backend/tmp/openapi/openapi.json`, compara y sale con
-código ≠ 0 diciendo qué nodo difiere: **no** reescribe el fichero versionado.
+código ≠ 0 diciendo qué nodo difiere: **no** reescribe el fichero versionado. Ese mismo script corre
+en CI (`.github/workflows/openapi.yml`) en cada pull request y en cada push a `main`, así que un
+contrato desactualizado tumba el PR.
 
 Tests (Japa). Dos suites declaradas en `adonisrc.ts`: `unit` (`tests/unit/**/*.spec.ts`, timeout 2s) y `functional` (`tests/functional/**/*.spec.ts`, timeout 30s). Hoy solo hay tests **functional de `auth`** (`tests/functional/auth/`): registro, login, sesión e iniciales. **`tests/unit/` no existe**, y la capability `tasks` no tiene ni un test.
 

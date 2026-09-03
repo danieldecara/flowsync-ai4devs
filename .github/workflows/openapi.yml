@@ -1,0 +1,61 @@
+name: OpenAPI
+
+# El contrato versionado en `docs/api/openapi.json` solo sirve de algo si no
+# puede quedarse atrás sin que nadie se entere. Esto lo comprueba en cada cambio
+# propuesto y en cada push a la rama principal, que son los dos momentos en los
+# que el fichero puede separarse del código.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Solo leer el repositorio. El trabajo no comenta, no etiqueta, no publica nada
+# y no escribe en la rama: cualquier permiso de escritura le sobraría.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: docs/api/openapi.json al día
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      # `openapi:check` arranca la aplicación para leer el router, y
+      # `start/env.ts` valida estas variables al arrancar. No hay base de datos
+      # de por medio: el documento sale de las rutas y de los decoradores.
+      NODE_ENV: test
+      PORT: 3333
+      HOST: localhost
+      LOG_LEVEL: info
+      APP_URL: http://localhost:3333
+      SESSION_DRIVER: memory
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Se genera aquí en vez de commitear una de mentira: la aplicación exige
+      # un APP_KEY para arrancar, pero este trabajo no cifra ni firma nada y la
+      # clave muere con el runner.
+      - name: Clave de aplicación de usar y tirar
+        run: echo "APP_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      # Regenera el documento en `backend/tmp/` y lo compara con el versionado.
+      # Si no coinciden, falla diciendo qué nodo difiere. No arregla nada: el
+      # fichero versionado se actualiza con `npm run openapi:generate` en el
+      # mismo commit que cambia la API.
+      - name: Comprobar el documento OpenAPI
+        run: npm run openapi:check
