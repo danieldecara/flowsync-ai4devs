@@ -1,0 +1,110 @@
+name: Revisor
+
+# Un revisor adversarial sobre cada cambio propuesto. Los hallazgos se publican
+# como comentarios en línea del propio pull request: en el registro de ejecución
+# no los lee nadie, y un hallazgo que nadie lee no existe.
+#
+# Los pasos manuales que faltan para que esto funcione, y en qué se va el dinero,
+# están en `docs/ci-revisor.md`.
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# Lo justo: leer el repositorio para clonarlo, leer el pull request y su
+# conversación para tener contexto, y el `id-token` que la acción usa para
+# autenticarse como la GitHub App de Claude. Ni un permiso de escritura sobre el
+# repositorio: los comentarios los publica la App con su propio token, no este.
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  id-token: write
+
+jobs:
+  review:
+    name: Revisión adversarial del cambio
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # En un repositorio público, GitHub no entrega los secretos a un pull
+    # request que viene de un fork. Sin credencial el revisor no puede arrancar,
+    # así que el trabajo se salta explícitamente en vez de fallar con un error
+    # de autenticación que no explicaría la causa real.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # El historial completo: hace falta la rama base para poder sacar el
+          # diff del cambio.
+          fetch-depth: 0
+
+      # El revisor solo tiene Read, Grep y Glob: no puede ejecutar `git`. El
+      # diff se le deja preparado en un fichero para que lo abra con Read.
+      # La rama base viaja por `env` y no interpolada en el script, que es lo
+      # que impide que un nombre de rama malicioso se ejecute como shell.
+      - name: Preparar el diff del cambio
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          {
+            git diff --stat "origin/$BASE_REF...HEAD"
+            echo
+            git diff "origin/$BASE_REF...HEAD"
+          } > "$RUNNER_TEMP/cambio.diff"
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # Camino de suscripción. Para autenticar con una clave de API de la
+          # consola, esta línea se cambia por
+          # `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}`.
+          # No son intercambiables: ver `docs/ci-revisor.md`.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+          prompt: |
+            Eres el revisor de este pull request. Tu objetivo es REFUTAR el cambio, no
+            aprobarlo.
+
+            Antes de mirar nada del cambio:
+
+            1. Lee `.claude/agents/adversarial-reviewer.md`. Es tu calibración y manda
+               sobre estas instrucciones si se contradicen.
+            2. Lee `CLAUDE.md`, que fija las convenciones y las reglas de proceso del
+               repositorio.
+
+            Después:
+
+            3. Lee el diff completo del cambio en `${{ runner.temp }}/cambio.diff`.
+            4. Abre con Read los ficheros que el diff toca. El diff enseña las líneas
+               cambiadas; el fallo suele estar en lo que las rodea.
+            5. Contrasta cada cambio contra los scenarios de `openspec/specs/`, que es
+               la fuente de verdad de lo que el sistema debe hacer.
+
+            Publica CADA hallazgo como un comentario en línea sobre la línea concreta a
+            la que se refiere, con la herramienta
+            `mcp__github_inline_comment__create_inline_comment`. Un comentario por
+            hallazgo, y cada uno con: la severidad (crítico, alto o medio), qué está
+            mal, y qué scenario o qué regla se rompe. Sin severidad y sin evidencia, un
+            comentario es ruido.
+
+            Si de verdad no encuentras nada, no publiques ningún comentario y dilo en tu
+            respuesta final. No inventes hallazgos para justificar la ejecución, y no
+            comentes cuestiones de estilo que ya resuelven el linter o Prettier.
+
+            Dos límites de esta ejecución:
+
+            - No redirijas la salida de ninguna herramienta a un fichero ni escribas
+              ficheros intermedios: lee directamente lo que cada llamada te devuelve.
+            - Solo tienes lectura. No edites, no arregles y no propongas parches
+              aplicados: describe el problema y deja la decisión a quien abrió el PR.
+
+          # `--allowedTools` es lo que le da acceso de lectura al repositorio: sin
+          # Read, Grep y Glob no puede abrir ni su propia calibración ni un fichero del
+          # cambio, y cada intento denegado le cuesta un turno de los 40. La cuarta
+          # herramienta es la que publica los comentarios en línea: la acción solo
+          # arranca ese servidor MCP si aparece aquí nombrado.
+          claude_args: |
+            --model sonnet
+            --effort medium
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment"
